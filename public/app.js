@@ -144,13 +144,13 @@ function initRealtime() {
   socket = io({ auth: { token } });
 
   socket.on("new_trip", () => {
-    if (currentSection === "dashboard") loadDashboard();
+    queueDashboardRefresh();
     if (currentSection === "trips") loadTrips();
     showToast("New trip update received", "success");
   });
 
   socket.on("fuel_update", () => {
-    if (currentSection === "dashboard") loadDashboard();
+    queueDashboardRefresh();
     if (currentSection === "fuel") loadFuel();
     showToast("Fuel update received", "info");
   });
@@ -234,24 +234,45 @@ function cancelForm(formId, resetFn) {
 let revenueChart = null;
 let truckChart   = null;
 let fuelTrendChart = null;
+let dashboardRefreshTimer = null;
+let dashboardLoadInFlight = null;
 
 function destroyChart(chartVar) { if (chartVar) { chartVar.destroy(); } }
 
 async function loadDashboard() {
-  try {
-    const [metrics, analytics] = await Promise.all([
-      api("/api/dashboard/metrics"),
-      api("/api/dashboard/analytics"),
-    ]);
-    renderStatCards(metrics);
-    renderRevenueChart(analytics.monthlyRevenue || []);
-    renderFuelTrendChart(analytics.monthlyFuelCost || []);
-  } catch (err) {
-    showToast("Failed to load dashboard: " + err.message, "error");
+  if (dashboardLoadInFlight) {
+    return dashboardLoadInFlight;
   }
+
+  dashboardLoadInFlight = (async () => {
+    try {
+      const [metrics, analytics] = await Promise.all([
+        api("/api/dashboard/metrics"),
+        api("/api/dashboard/analytics"),
+      ]);
+      renderStatCards(metrics);
+      renderRevenueChart(analytics.monthlyRevenue || []);
+      renderFuelTrendChart(analytics.monthlyFuelCost || []);
+    } catch (err) {
+      showToast("Failed to load dashboard: " + err.message, "error");
+    } finally {
+      dashboardLoadInFlight = null;
+    }
+  })();
+
+  return dashboardLoadInFlight;
 }
 
-function renderStatCards(s) {
+function queueDashboardRefresh() {
+  if (currentSection !== "dashboard") {
+    return;
+  }
+
+  clearTimeout(dashboardRefreshTimer);
+  dashboardRefreshTimer = setTimeout(() => {
+    loadDashboard();
+  }, 400);
+}
   const fmt = (n) => Number(n).toLocaleString("en-IN");
   const money = (n) => `₹${fmt(Number(n) || 0)}`;
   document.getElementById("dashboardCards").innerHTML = `
