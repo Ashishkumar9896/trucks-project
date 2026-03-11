@@ -273,6 +273,8 @@ function queueDashboardRefresh() {
     loadDashboard();
   }, 400);
 }
+
+function renderStatCards(s) {
   const fmt = (n) => Number(n).toLocaleString("en-IN");
   const money = (n) => `₹${fmt(Number(n) || 0)}`;
   document.getElementById("dashboardCards").innerHTML = `
